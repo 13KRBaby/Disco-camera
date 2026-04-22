@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Brightness Monitor</title>
+    <style>
+        body {
+            font-family: monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background-color: #000;
+            color: white;
+            margin: 0;
+            height: 100vh;
+            overflow: hidden;
+            transition: background 0.8s ease; /* 색상 전환 부드럽게 */
+        }
+
+        /* RGB 순환 애니메이션 (20% 이하일 때) */
+        body.disco-mode {
+            animation: rgbCycle 3s linear infinite;
+        }
+
+        @keyframes rgbCycle {
+            0%   { background-color: #ff0000; } /* Red */
+            33%  { background-color: #00ff00; } /* Green */
+            66%  { background-color: #0000ff; } /* Blue */
+            100% { background-color: #ff0000; }
+        }
+
+        #container {
+            width: 80%;
+            max-width: 500px;
+            z-index: 10;
+        }
+
+        video {
+            width: 100%;
+            border-radius: 8px;
+            background: #222;
+            transform: scaleX(-1); /* 셀피 미러 모드 */
+        }
+
+        #brightness-display {
+            margin-top: 20px;
+            font-size: 3rem;
+            font-weight: bold;
+            z-index: 10;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px 20px;
+            border-radius: 8px;
+        }
+
+        canvas {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="container">
+        <video id="video" autoplay playsinline></video>
+    </div>
+
+    <div id="brightness-display">
+        <span id="brightness-num">0</span>%
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        const brightnessNum = document.getElementById('brightness-num');
+        const body = document.body;
+
+        const THRESHOLD = 20; 
+
+        async function startCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: "user" }, 
+                    audio: false 
+                });
+                video.srcObject = stream;
+                video.onloadedmetadata = () => {
+                    analyze();
+                };
+            } catch (err) {
+                alert("카메라 권한이 필요합니다.");
+            }
+        }
+
+        function analyze() {
+            canvas.width = 100;
+            canvas.height = 100;
+
+            function update() {
+                if (video.paused || video.ended) return;
+
+                ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+                
+                let totalLuminance = 0;
+                for (let i = 0; i < data.length; i += 4) {
+                    totalLuminance += (0.2126 * data[i] + 0.7152 * data[i+1] + 0.0722 * data[i+2]);
+                }
+
+                const brightness = Math.round((totalLuminance / (data.length / 4) / 255) * 100);
+                brightnessNum.innerText = brightness;
+
+                // 20% 이하일 때만 RGB 애니메이션 적용
+                if (brightness <= THRESHOLD) {
+                    body.classList.add('disco-mode');
+                } else {
+                    body.classList.remove('disco-mode');
+                    body.style.backgroundColor = "#000"; // 평소에는 블랙
+                }
+
+                requestAnimationFrame(update);
+            }
+            update();
+        }
+
+        startCamera();
+    </script>
+</body>
+</html>
